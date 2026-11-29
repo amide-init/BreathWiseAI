@@ -106,6 +106,8 @@ jobs:
       - name: Setup pnpm & Node.js
         if: needs.detect-changes.outputs.deploy_hosting == 'true'
         uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
