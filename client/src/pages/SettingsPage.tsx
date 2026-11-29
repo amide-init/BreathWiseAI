@@ -399,6 +399,13 @@ export function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <p
+        data-no-translate="true"
+        className="text-center font-mono text-[11px] text-[#5F6368] dark:text-[#9AA0A6]"
+      >
+        Build v{__APP_VERSION__} ({__APP_COMMIT__}) · {__APP_BUILD_TIME__}
+      </p>
     </div>
   );
 }

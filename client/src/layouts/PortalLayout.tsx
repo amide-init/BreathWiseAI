@@ -173,6 +173,14 @@ export function PortalLayout() {
               Sign In · Free
             </Link>
           )}
+
+          <p
+            data-no-translate="true"
+            title={`Built ${__APP_BUILD_TIME__}`}
+            className="px-1 text-[10px] font-medium text-[#5F6368]/80 dark:text-[#9AA0A6]/70"
+          >
+            v{__APP_VERSION__} · {__APP_COMMIT__}
+          </p>
         </div>
       </aside>
 
@@ -261,6 +269,15 @@ export function PortalLayout() {
 
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-28 md:px-8 md:py-8">
           <Outlet />
+          <footer
+            data-no-translate="true"
+            className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-[#DADCE0]/60 pt-4 text-[11px] text-[#5F6368] dark:border-white/[0.06] dark:text-[#9AA0A6]"
+          >
+            <span>BreathWiseAI · Open Source (MIT)</span>
+            <span className="font-mono">
+              v{__APP_VERSION__} ({__APP_COMMIT__}) · {__APP_BUILD_TIME__}
+            </span>
+          </footer>
         </main>
       </div>
 
