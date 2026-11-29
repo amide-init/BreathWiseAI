@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { DEFAULT_CITY } from '@/config/cities';
 import { LocationContext, type LocationContextValue } from '@/context/location-context';
 import { useAuth } from '@/hooks/useAuth';
+import { logNonFatalError } from '@/lib/logger';
 import {
   listCachedSavedCities,
   listSavedCities,
@@ -24,8 +25,8 @@ function readStoredLocation(): LocationOption {
     if (parsed?.locationId && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
       return parsed;
     }
-  } catch {
-    // Ignore malformed local storage
+  } catch (err) {
+    logNonFatalError('LocationContext.readStoredLocation', err);
   }
   return DEFAULT_CITY;
 }
@@ -42,8 +43,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       setSelectedLocation(userProfile.primaryLocation);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(userProfile.primaryLocation));
-      } catch {
-        // Ignore storage quota errors
+      } catch (err) {
+        logNonFatalError('LocationContext.syncStorage', err);
       }
     }
   }, [userProfile]);
@@ -66,8 +67,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           setSavedCities(fresh);
         }
       })
-      .catch(() => {
-        // Non-blocking: quick-pick and search still work without saved cities
+      .catch((err) => {
+        logNonFatalError('LocationContext.listSavedCities', err);
       });
     return () => {
       cancelled = true;
@@ -80,14 +81,14 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       setIsPickerOpen(false);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(location));
-      } catch {
-        // Ignore storage errors
+      } catch (err) {
+        logNonFatalError('LocationContext.saveStorage', err);
       }
       if (user) {
         try {
           await updateUser({ primaryLocation: location });
-        } catch {
-          // Non-fatal if Firestore rules/network temporarily unavailable
+        } catch (err) {
+          logNonFatalError('LocationContext.updatePrimaryLocation', err);
         }
       }
     },

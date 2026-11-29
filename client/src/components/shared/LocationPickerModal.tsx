@@ -1,10 +1,8 @@
 import {
   CalendarCheck2,
-  Check,
   Loader2,
   LocateFixed,
   MapPin,
-  Pencil,
   Search,
   Star,
   Tag,
@@ -12,19 +10,20 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { CityLabelEditor } from '@/components/shared/CityLabelEditor';
+import { SavedCitiesStrip } from '@/components/shared/SavedCitiesStrip';
 import { ModalPortal } from '@/components/ui/modal-portal';
 import { QUICK_PICK_CITIES } from '@/config/cities';
 import { useAuth } from '@/hooks/useAuth';
 import { useSelectedLocation } from '@/hooks/useSelectedLocation';
 import { detectUserGpsLocation } from '@/lib/geolocation';
+import { logNonFatalError } from '@/lib/logger';
 import { searchLocations } from '@/services/air-quality.service';
 import {
   listCachedTodayPlannedLocationIds,
   listTodayPlannedLocationIds,
 } from '@/services/planner.service';
 import type { LocationOption } from '@/types';
-
-const PRESET_CITY_LABELS = ['My City', 'Home Town', 'Office', 'Parents', 'School'] as const;
 
 export function LocationPickerModal() {
   const { user } = useAuth();
@@ -50,7 +49,6 @@ export function LocationPickerModal() {
   const [locatingGps, setLocatingGps] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
 
-  // Reset inline label editor when modal closes; load today's planned locationIds when opened
   useEffect(() => {
     if (!isPickerOpen) {
       setEditingCity(null);
@@ -73,8 +71,8 @@ export function LocationPickerModal() {
           setPlannedLocationIds(new Set(fresh));
         }
       })
-      .catch(() => {
-        // Non-blocking: badge is optional UI polish
+      .catch((err) => {
+        logNonFatalError('LocationPickerModal.listPlanned', err);
       });
     return () => {
       cancelled = true;
@@ -101,7 +99,8 @@ export function LocationPickerModal() {
       await saveCity(editingCity, cleaned);
       setEditingCity(null);
       setLabelDraft('');
-    } catch {
+    } catch (err) {
+      logNonFatalError('LocationPickerModal.saveLabel', err);
       setLabelError('Could not save city label. Please try again.');
     } finally {
       setSavingLabel(false);
@@ -123,8 +122,8 @@ export function LocationPickerModal() {
       } else {
         await saveCity(city);
       }
-    } catch {
-      // Ignore transient Firestore error on optional pin action
+    } catch (err) {
+      logNonFatalError('LocationPickerModal.togglePin', err);
     } finally {
       setTogglingPinId(null);
     }
@@ -158,7 +157,8 @@ export function LocationPickerModal() {
       try {
         const matches = await searchLocations(trimmed);
         setResults(matches);
-      } catch {
+      } catch (err) {
+        logNonFatalError('LocationPickerModal.searchLocations', err);
         const q = trimmed.toLowerCase();
         setResults(
           QUICK_PICK_CITIES.filter(
@@ -232,7 +232,7 @@ export function LocationPickerModal() {
               ) : null}
             </div>
 
-            {/* Currently Active City Card — always visible so user can label/pin even custom/GPS cities */}
+            {/* Currently Active City Card */}
             <div className="mb-3 rounded-2xl border border-[#4285F4]/35 bg-[#E8F0FE]/60 px-3.5 py-2.5 dark:border-[#8AB4F8]/30 dark:bg-[#4285F4]/12">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -303,149 +303,29 @@ export function LocationPickerModal() {
               </div>
             </div>
 
-            {/* Inline Custom City Label Editor */}
             {user && editingCity ? (
-              <div className="mb-3 rounded-2xl border border-[#4285F4]/35 bg-[#F8FAFF] p-3 dark:border-[#8AB4F8]/30 dark:bg-[#131314]">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#174EA6] dark:text-[#D2E3FC]">
-                    <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="truncate">
-                      Label for <span data-no-translate="true">{editingCity.city}</span>
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setEditingCity(null)}
-                    aria-label="Close label editor"
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[#5F6368] hover:bg-black/5 dark:text-[#9AA0A6] dark:hover:bg-white/10"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {PRESET_CITY_LABELS.map((preset) => {
-                    const active = labelDraft.trim().toLowerCase() === preset.toLowerCase();
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setLabelDraft(preset)}
-                        className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-                          active
-                            ? 'border-[#4285F4] bg-[#4285F4] text-white dark:border-[#8AB4F8] dark:bg-[#8AB4F8] dark:text-[#131314]'
-                            : 'border-[#DADCE0] bg-white text-[#3C4043] hover:border-[#4285F4]/50 dark:border-white/[0.12] dark:bg-[#1E1F20] dark:text-[#E3E3E3]'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void handleSaveLabel();
-                  }}
-                  className="flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    maxLength={40}
-                    value={labelDraft}
-                    onChange={(e) => setLabelDraft(e.target.value)}
-                    placeholder="Custom label (e.g. My City, Home Town)…"
-                    className="min-w-0 flex-1 rounded-xl border border-[#DADCE0] bg-white px-3 py-1.5 text-xs text-[#202124] outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/20 dark:border-white/[0.14] dark:bg-[#1E1F20] dark:text-[#E3E3E3] dark:placeholder:text-[#9AA0A6]"
-                  />
-                  {savedById.get(editingCity.locationId)?.nickname ? (
-                    <button
-                      type="button"
-                      disabled={savingLabel}
-                      onClick={() => void handleSaveLabel(null)}
-                      className="cursor-pointer rounded-xl border border-[#DADCE0] px-2.5 py-1.5 text-xs font-medium text-[#5F6368] hover:bg-black/5 disabled:opacity-50 dark:border-white/[0.12] dark:text-[#9AA0A6] dark:hover:bg-white/10"
-                    >
-                      Clear
-                    </button>
-                  ) : null}
-                  <button
-                    type="submit"
-                    disabled={savingLabel}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#1A73E8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1765CC] disabled:opacity-60 dark:bg-[#8AB4F8] dark:text-[#131314] dark:hover:bg-[#A8C7FA]"
-                  >
-                    {savingLabel ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    Save
-                  </button>
-                </form>
-
-                {labelError ? (
-                  <p className="mt-1.5 text-[11px] text-[#C5221F] dark:text-[#F28B82]">
-                    {labelError}
-                  </p>
-                ) : null}
-              </div>
+              <CityLabelEditor
+                city={editingCity}
+                existingNickname={savedById.get(editingCity.locationId)?.nickname}
+                labelDraft={labelDraft}
+                saving={savingLabel}
+                error={labelError}
+                onDraftChange={setLabelDraft}
+                onSave={handleSaveLabel}
+                onClose={() => setEditingCity(null)}
+              />
             ) : null}
 
-            {/* User's Saved / Labeled Cities (users/{uid}/saved_cities) */}
-            {user && savedCities.length > 0 ? (
-              <div className="mb-3 space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] dark:text-[#9AA0A6]">
-                  Saved Cities
-                </p>
-                <div className="flex flex-wrap gap-1.5" data-no-translate="true">
-                  {savedCities.map((city) => {
-                    const isSelected = city.locationId === selectedLocation.locationId;
-                    return (
-                      <div
-                        key={city.locationId}
-                        className={`inline-flex items-center gap-1 rounded-full border py-1 pr-1.5 pl-3 text-xs transition-colors ${
-                          isSelected
-                            ? 'border-[#4285F4]/50 bg-[#E8F0FE] font-semibold text-[#174EA6] dark:border-[#8AB4F8]/45 dark:bg-[#4285F4]/20 dark:text-[#D2E3FC]'
-                            : 'border-[#DADCE0] bg-[#F8F9FA] text-[#3C4043] hover:border-[#4285F4]/40 dark:border-white/[0.1] dark:bg-[#131314] dark:text-[#E3E3E3]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => void selectLocation(city)}
-                          className="inline-flex max-w-[190px] cursor-pointer items-center gap-1 truncate"
-                        >
-                          <span className="truncate">
-                            {city.nickname ? `${city.nickname} · ${city.city}` : city.city}
-                          </span>
-                          {plannedLocationIds.has(city.locationId) ? (
-                            <CalendarCheck2
-                              className="h-3 w-3 shrink-0 text-[#1E8E3E] dark:text-[#81C995]"
-                              aria-label="Today's plan ready"
-                            />
-                          ) : null}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Edit label for ${city.city}`}
-                          title={`Label ${city.city} (e.g. My City, Home Town)`}
-                          onClick={() => openLabelEditor(city)}
-                          className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-[#5F6368] hover:bg-black/5 hover:text-[#1A73E8] dark:text-[#9AA0A6] dark:hover:bg-white/10 dark:hover:text-[#8AB4F8]"
-                        >
-                          <Pencil className="h-2.5 w-2.5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${city.city} from saved cities`}
-                          disabled={togglingPinId === city.locationId}
-                          onClick={() => void handleTogglePin(city)}
-                          className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-[#FBBC05] hover:bg-black/5 dark:hover:bg-white/10"
-                        >
-                          <Star className="h-3 w-3 fill-current" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+            {user ? (
+              <SavedCitiesStrip
+                savedCities={savedCities}
+                selectedLocationId={selectedLocation.locationId}
+                plannedLocationIds={plannedLocationIds}
+                togglingPinId={togglingPinId}
+                onSelect={selectLocation}
+                onEditLabel={openLabelEditor}
+                onTogglePin={handleTogglePin}
+              />
             ) : null}
 
             <div className="relative mb-4">

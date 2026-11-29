@@ -18,7 +18,8 @@ export default defineConfig({
       output: {
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-          firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/functions'],
+          'firebase-core': ['firebase/app', 'firebase/auth', 'firebase/functions'],
+          'firebase-firestore': ['firebase/firestore'],
           recharts: ['recharts'],
         },
       },
