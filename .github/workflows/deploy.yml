@@ -1,0 +1,170 @@
+name: Deploy to Firebase
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target
+        required: true
+        default: auto
+        type: choice
+        options:
+          - auto
+          - all
+          - hosting
+          - functions
+          - firestore
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  detect-changes:
+    name: Detect Changed Targets
+    runs-on: ubuntu-latest
+    outputs:
+      deploy_firestore: ${{ steps.filter.outputs.firestore }}
+      deploy_functions: ${{ steps.filter.outputs.functions }}
+      deploy_hosting: ${{ steps.filter.outputs.hosting }}
+      any_deploy: ${{ steps.filter.outputs.any }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Determine targets
+        id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TARGET="${{ inputs.target }}"
+            if [ "$TARGET" = "all" ]; then
+              echo "firestore=true" >> "$GITHUB_OUTPUT"
+              echo "functions=true" >> "$GITHUB_OUTPUT"
+              echo "hosting=true" >> "$GITHUB_OUTPUT"
+              echo "any=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            elif [ "$TARGET" != "auto" ]; then
+              echo "firestore=$([ "$TARGET" = "firestore" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+              echo "functions=$([ "$TARGET" = "functions" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+              echo "hosting=$([ "$TARGET" = "hosting" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+              echo "any=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || git ls-files)
+          FS=false
+          FN=false
+          HO=false
+
+          if echo "$CHANGED" | grep -qE '^firestore\.(rules|indexes\.json)$|^firebase\.json$'; then
+            FS=true
+          fi
+          if echo "$CHANGED" | grep -qE '^functions/|^firebase\.json$'; then
+            FN=true
+          fi
+          if echo "$CHANGED" | grep -qE '^client/|^firebase\.json$'; then
+            HO=true
+          fi
+
+          ANY=false
+          if [ "$FS" = "true" ] || [ "$FN" = "true" ] || [ "$HO" = "true" ]; then
+            ANY=true
+          fi
+
+          echo "firestore=$FS" >> "$GITHUB_OUTPUT"
+          echo "functions=$FN" >> "$GITHUB_OUTPUT"
+          echo "hosting=$HO" >> "$GITHUB_OUTPUT"
+          echo "any=$ANY" >> "$GITHUB_OUTPUT"
+
+  deploy-firebase:
+    name: Deploy to Firebase
+    needs: detect-changes
+    if: needs.detect-changes.outputs.any_deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://breathwise-ai.web.app
+    steps:
+      - name: Verify Firebase service account secret
+        run: |
+          if [ -z "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}" ]; then
+            echo "::notice::FIREBASE_SERVICE_ACCOUNT secret is not configured. Add it in Settings -> Secrets and variables -> Actions to enable automated deploys."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm & Node.js
+        if: needs.detect-changes.outputs.deploy_hosting == 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build frontend for Hosting
+        if: needs.detect-changes.outputs.deploy_hosting == 'true'
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID || 'agentora-ai-v2' }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FUNCTIONS_REGION: ${{ vars.VITE_FUNCTIONS_REGION || 'asia-south1' }}
+          VITE_USE_EMULATORS: 'false'
+        run: |
+          pnpm --dir client install --frozen-lockfile
+          pnpm --dir client build
+
+      - name: Setup Python 3.14 & venv for Functions deploy
+        if: needs.detect-changes.outputs.deploy_functions == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Prepare functions/venv
+        if: needs.detect-changes.outputs.deploy_functions == 'true'
+        run: |
+          python -m venv functions/venv
+          functions/venv/bin/pip install --upgrade pip
+          functions/venv/bin/pip install -r functions/requirements.txt
+
+      - name: Authenticate & Deploy to Firebase
+        env:
+          FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          SA_FILE="$(mktemp)"
+          trap 'rm -f "$SA_FILE"' EXIT
+          printf '%s' "$FIREBASE_SA_JSON" > "$SA_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
+
+          TARGETS=""
+          if [ "${{ needs.detect-changes.outputs.deploy_firestore }}" = "true" ]; then
+            TARGETS="${TARGETS:+$TARGETS,}firestore"
+          fi
+          if [ "${{ needs.detect-changes.outputs.deploy_functions }}" = "true" ]; then
+            TARGETS="${TARGETS:+$TARGETS,}functions"
+          fi
+          if [ "${{ needs.detect-changes.outputs.deploy_hosting }}" = "true" ]; then
+            TARGETS="${TARGETS:+$TARGETS,}hosting"
+          fi
+
+          npx -y firebase-tools@latest deploy --only "$TARGETS" --force --project "${{ vars.VITE_FIREBASE_PROJECT_ID || 'agentora-ai-v2' }}"
+
+          {
+            echo "### Firebase Deployment Complete"
+            echo "- **Project**: \`${{ vars.VITE_FIREBASE_PROJECT_ID || 'agentora-ai-v2' }}\`"
+            echo "- **Targets**: \`$TARGETS\`"
+            echo "- **Live URL**: https://breathwise-ai.web.app"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -7,6 +7,7 @@
 [![Backend](https://img.shields.io/badge/Backend-Python%20%2B%20LangGraph%20%2B%20Gemini-34A853?style=flat-square&logo=python)](./functions)
 [![Database](https://img.shields.io/badge/Database-Cloud%20Firestore-FFCA28?style=flat-square&logo=firebase)](./docs/DATA_MODEL.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
+[![CI](https://github.com/amide-init/BreathWiseAI/actions/workflows/ci.yml/badge.svg)](https://github.com/amide-init/BreathWiseAI/actions/workflows/ci.yml)
 
 **BreathWiseAI** is an open-source, AI-powered personal clean-air assistant built for Indian households. Instead of showing raw AQI numbers in isolation, it combines real-time **CPCB NAQI** air-quality data, hourly forecasts, weather, and your family profile through a **deterministic risk engine + LangGraph + Google Gemini** workflow to generate practical daily routines, indoor air guidance, lower-emission lifestyle alternatives, and transparent environmental impact tracking.
 
@@ -180,6 +181,11 @@ Open [http://localhost:5173](http://localhost:5173) (Emulator UI runs on [http:/
    cd functions
    venv/bin/python scripts/seed_knowledge_base.py
    ```
+
+### Automated CI/CD (GitHub Actions)
+
+- **Pull Request CI (`.github/workflows/ci.yml`)**: Runs zero-secret checks on every PR (`Frontend CI`, `Backend CI`, and `Firestore Rules CI`).
+- **Automated Firebase Deploy (`.github/workflows/deploy.yml`)**: On merge to `main`, deploys only changed targets (`hosting`, `functions`, `firestore`). To enable CD on your fork, add `FIREBASE_SERVICE_ACCOUNT` in **Settings → Secrets and variables → Actions → Secrets**, and add your public `VITE_FIREBASE_*` values under **Variables**.
 
 ---
 
