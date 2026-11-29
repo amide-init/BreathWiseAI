@@ -15,6 +15,20 @@
 
 ---
 
+## Challenge Vertical, Approach & Assumptions
+
+- **Chosen Vertical**: **Environmental Sustainability & Personal Clean-Air Assistant** (Smart Health / Climate Copilot for Households).
+- **Approach & Logic**: Raw AQI numbers alone rarely tell families what to actually *do*. BreathWiseAI uses a **deterministic-first + GenAI** architecture:
+  1. **Context & Environment**: Fetches live India **CPCB NAQI** (WAQI/CPCB primary, Open-Meteo fallback) and 24-hour hourly forecasts in parallel, alongside the user's household members, schedules, commute habits, and indoor gear.
+  2. **Deterministic Risk Engine**: Python rules classify CPCB severity tiers (`Good` → `Severe`), escalate thresholds for sensitive groups (toddlers, school children, elderly, respiratory/cardiac sensitivities), and lock hard safety constraints *before* the LLM runs.
+  3. **Grounded AI Generation & Validation**: LangGraph + Google Gemini (`gemini-3.5-flash-lite`) generates tailored routines, indoor mitigation steps, and multi-turn tool-calling answers grounded in verified WHO/CPCB/EPA RAG chunks, followed by a post-generation validation gate and deterministic fallback.
+- **Assumptions Made**:
+  - MVP households do not have connected indoor IoT PM2.5 sensors; therefore, all indoor air assessments are explicitly labeled as **Estimated (questionnaire-based)**.
+  - Personal health protection (exposure reduction) and climate impact (kg CO₂e avoided, computed from DEFRA/India GHG emission factors) are modeled and displayed as strictly separate metrics.
+  - External AQI/weather APIs may occasionally lag or be offline; every reading surfaces its station source, observation timestamp, and `fresh` / `stale` / `unavailable` status without fabricating numbers.
+
+---
+
 ## Key Features
 
 - **Real-Time Air Quality Dashboard** — Live **India CPCB NAQI (0–500)**, PM2.5, PM10, temperature, humidity, wind, and hourly forecasts from WAQI/CPCB + Open-Meteo, with explicit freshness status (`fresh` / `stale` / `unavailable`) and tap-to-learn plain-English metric explainers.
