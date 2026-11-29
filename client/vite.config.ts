@@ -1,4 +1,3 @@
-import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,22 +10,8 @@ const pkg = JSON.parse(readFileSync(path.resolve(__dirname, './package.json'), '
   version?: string;
 };
 
-function resolveCommitSha(): string {
-  const envSha = process.env.GITHUB_SHA?.trim();
-  if (envSha) {
-    return envSha.slice(0, 7);
-  }
-  try {
-    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString()
-      .trim();
-  } catch {
-    return 'local';
-  }
-}
-
 const appVersion = pkg.version ?? '1.0.0';
-const appCommit = resolveCommitSha();
+const appCommit = process.env.GITHUB_SHA?.trim().slice(0, 7) || 'local';
 const appBuildTime = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 export default defineConfig({

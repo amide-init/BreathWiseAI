@@ -3,9 +3,7 @@ import {
   ArrowUpRight,
   Minus,
   Sparkles,
-  Thermometer,
   TrendingUp,
-  Wind,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
@@ -20,196 +18,18 @@ import {
   YAxis,
 } from 'recharts';
 
+import {
+  formatFullTimeLabel,
+  formatHourLabel,
+  type ChartDatum,
+  type MetricMode,
+} from '@/components/dashboard/forecast-chart-utils';
+import { ForecastTooltip } from '@/components/dashboard/ForecastTooltip';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTheme } from '@/hooks/useTheme';
 import { cn } from '@/lib/cn';
-import type { AqiCategory, ForecastPoint } from '@/types';
-
-type MetricMode = 'naqi' | 'pm25' | 'pm10';
-
-interface ChartDatum {
-  index: number;
-  iso: string;
-  timeLabel: string;
-  fullTimeLabel: string;
-  naqi: number | null;
-  pm25: number | null;
-  pm10: number | null;
-  tempC: number | null;
-  windSpeedKmh: number | null;
-}
-
-function classifyNaqi(aqi: number | null): {
-  category: AqiCategory;
-  color: string;
-  badgeClass: string;
-} {
-  if (aqi === null) {
-    return {
-      category: 'Unavailable',
-      color: '#5F6368',
-      badgeClass: 'bg-[#F1F3F4] text-[#5F6368] dark:bg-white/[0.1] dark:text-[#9AA0A6]',
-    };
-  }
-  if (aqi <= 50) {
-    return {
-      category: 'Good',
-      color: '#34A853',
-      badgeClass: 'bg-[#34A853]/15 text-[#137333] dark:bg-[#81C995]/20 dark:text-[#81C995]',
-    };
-  }
-  if (aqi <= 100) {
-    return {
-      category: 'Satisfactory',
-      color: '#34A853',
-      badgeClass: 'bg-[#34A853]/15 text-[#137333] dark:bg-[#81C995]/20 dark:text-[#81C995]',
-    };
-  }
-  if (aqi <= 200) {
-    return {
-      category: 'Moderate',
-      color: '#F9AB00',
-      badgeClass: 'bg-[#FBBC05]/20 text-[#9A6700] dark:bg-[#FDD663]/20 dark:text-[#FDD663]',
-    };
-  }
-  if (aqi <= 300) {
-    return {
-      category: 'Poor',
-      color: '#F97316',
-      badgeClass: 'bg-[#F97316]/15 text-[#C2410C] dark:bg-[#F97316]/25 dark:text-[#FDBA74]',
-    };
-  }
-  if (aqi <= 400) {
-    return {
-      category: 'Very Poor',
-      color: '#EA4335',
-      badgeClass: 'bg-[#EA4335]/15 text-[#C5221F] dark:bg-[#F28B82]/20 dark:text-[#F28B82]',
-    };
-  }
-  return {
-    category: 'Severe',
-    color: '#B31412',
-    badgeClass: 'bg-[#B31412]/18 text-[#A50E0E] dark:bg-[#F28B82]/25 dark:text-[#F28B82]',
-  };
-}
-
-function formatHourLabel(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso.slice(11, 16);
-  }
-  return date.toLocaleTimeString(undefined, { hour: 'numeric', hour12: true });
-}
-
-function formatFullTimeLabel(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  const now = new Date();
-  const isToday =
-    date.getDate() === now.getDate() &&
-    date.getMonth() === now.getMonth() &&
-    date.getFullYear() === now.getFullYear();
-  const dayLabel = isToday
-    ? 'Today'
-    : date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-  const time = date.toLocaleTimeString(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-  return `${dayLabel} · ${time}`;
-}
-
-interface CustomTooltipProps {
-  active?: boolean;
-  payload?: { payload: ChartDatum }[];
-  metric: MetricMode;
-}
-
-function ForecastTooltip({ active, payload, metric }: CustomTooltipProps) {
-  if (!active || !payload || payload.length === 0) {
-    return null;
-  }
-  const pt = payload[0].payload;
-  const naqiMeta = classifyNaqi(pt.naqi);
-
-  return (
-    <div className="cloud-card min-w-[200px] rounded-2xl border border-[#DADCE0] bg-white/95 p-3 text-xs backdrop-blur-md dark:border-white/[0.12] dark:bg-[#1E1F20]/95">
-      <div className="flex items-center justify-between gap-3 border-b border-[#E8EAED] pb-2 dark:border-white/[0.08]">
-        <span className="font-semibold text-[#202124] dark:text-[#E3E3E3]">{pt.fullTimeLabel}</span>
-        {pt.naqi !== null ? (
-          <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', naqiMeta.badgeClass)}>
-            {naqiMeta.category}
-          </span>
-        ) : null}
-      </div>
-
-      <div className="mt-2 space-y-1.5">
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-[#5F6368] dark:text-[#9AA0A6]">Est. CPCB NAQI</span>
-          <span
-            className={cn(
-              'font-display tabular-nums',
-              metric === 'naqi'
-                ? 'text-sm font-bold text-[#202124] dark:text-[#E3E3E3]'
-                : 'font-semibold text-[#3C4043] dark:text-[#C4C7C5]',
-            )}
-          >
-            {pt.naqi !== null ? Math.round(pt.naqi) : '—'}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-[#5F6368] dark:text-[#9AA0A6]">PM2.5</span>
-          <span
-            className={cn(
-              'tabular-nums',
-              metric === 'pm25'
-                ? 'font-bold text-[#1A73E8] dark:text-[#8AB4F8]'
-                : 'font-medium text-[#3C4043] dark:text-[#C4C7C5]',
-            )}
-          >
-            {pt.pm25 !== null ? `${pt.pm25.toFixed(1)} µg/m³` : '—'}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-[#5F6368] dark:text-[#9AA0A6]">PM10</span>
-          <span
-            className={cn(
-              'tabular-nums',
-              metric === 'pm10'
-                ? 'font-bold text-[#9A6700] dark:text-[#FDD663]'
-                : 'font-medium text-[#3C4043] dark:text-[#C4C7C5]',
-            )}
-          >
-            {pt.pm10 !== null ? `${pt.pm10.toFixed(1)} µg/m³` : '—'}
-          </span>
-        </div>
-      </div>
-
-      {pt.tempC !== null || pt.windSpeedKmh !== null ? (
-        <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-[#E8EAED] pt-2 text-[11px] text-[#5F6368] dark:border-white/[0.08] dark:text-[#9AA0A6]">
-          {pt.tempC !== null ? (
-            <span className="inline-flex items-center gap-1 tabular-nums">
-              <Thermometer className="h-3 w-3 text-[#EA4335] dark:text-[#F28B82]" />
-              {Math.round(pt.tempC)}°C
-            </span>
-          ) : null}
-          {pt.windSpeedKmh !== null ? (
-            <span className="inline-flex items-center gap-1 tabular-nums">
-              <Wind className="h-3 w-3 text-[#4285F4] dark:text-[#8AB4F8]" />
-              {Math.round(pt.windSpeedKmh)} km/h wind
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
+import type { ForecastPoint } from '@/types';
 
 const METRIC_META: Record<
   MetricMode,
